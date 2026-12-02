@@ -16,3 +16,8 @@ ib_weight: 1.0
 hyper_parameters: []
 sbm_weight: 0.001
 sbm_mask_rate: 0.1
+svd_gap_rtol: 0.000001
+clip_grad_norm:
+  max_norm: 5.0
+  norm_type: 2.0
+  error_if_nonfinite: true

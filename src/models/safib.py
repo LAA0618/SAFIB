@@ -8,6 +8,7 @@ from torch_geometric.nn.conv import MessagePassing
 from torch_geometric.utils import remove_self_loops, degree
 
 from common.abstract_recommender import GeneralRecommender
+from common.stable_svd import NumericalStats, stable_bands, check_finite_output
 
 
 class SAFIBBackbone(GeneralRecommender):
@@ -129,6 +130,7 @@ class SAFIBBackbone(GeneralRecommender):
                              device=self.device, features=self.item_id_embedding.weight)
 
         self.FeqDecomposeOperator = FrequencyDecompositionModule(self.dim_latent, dim_x, dim_x, dim_x, self.num_freq_bands, self.ib_alpha, self.ib_mu, self.ib_phi_plus, hidden_dim=16)
+        self.FeqDecomposeOperator.svd_gap_rtol = float(config['svd_gap_rtol'] or 1e-6)
 
     def _config_bool(self, config, key, default=False):
         try:
@@ -338,6 +340,8 @@ class FrequencyDecompositionModule(nn.Module):
         """Configure modality-wise SVD decomposition and band fusion."""
         super(FrequencyDecompositionModule, self).__init__()
         self.M = M
+        self.numerical_stats = NumericalStats()
+        self.svd_gap_rtol = 1e-6
         self.id_dim = id_dim
         self.v_dim = v_dim
         self.t_dim = t_dim
@@ -347,64 +351,8 @@ class FrequencyDecompositionModule(nn.Module):
         self.fusion_layer_item = TaskAwareFrequencyFusion(self.M, self.all_dim, ib_alpha, ib_mu, ib_phi_plus)
 
     def frequency_decompose_svd(self, rep):
-        """Reconstruct contiguous bands from ordered singular components."""
-        M = self.M
-        # rep: [N, F]
-        rep = torch.nan_to_num(rep)
-        try:
-            U, S, Vh = torch.linalg.svd(rep, full_matrices=False)
-        except RuntimeError:
-            try:
-                if rep.is_cuda:
-                    U, S, Vh = torch.linalg.svd(rep, full_matrices=False, driver="gesvd")
-                else:
-                    raise
-            except RuntimeError:
-                rep_cpu = rep.double().cpu()
-                U, S, Vh = torch.linalg.svd(rep_cpu, full_matrices=False)
-                U = U.to(device=rep.device, dtype=rep.dtype)
-                S = S.to(device=rep.device, dtype=rep.dtype)
-                Vh = Vh.to(device=rep.device, dtype=rep.dtype)
-        # U:  [N, F]
-        # S:  [F, ]  (one dimension)
-        # Vh: [F, F]
-
-        N, F_ = U.shape  # F_ should be as F
-        assert F_ == S.shape[0] and F_ == Vh.shape[0] == Vh.shape[1], \
-            f"Shape mismatch in SVD: U({U.shape}), S({S.shape}), Vh({Vh.shape})"
-
-        # calculate each band size
-        # e.g. F=192, M=3, split_sizes = [64,64,64]
-        split_sizes = []
-        base = F_ // M  # base size for each band
-        remainder = F_ % M
-        for i in range(M):
-            size_i = base + (1 if i < remainder else 0)
-            split_sizes.append(size_i)
-        # sum(split_sizes) == F_
-
-        # splitting S, U, Vh one by one
-        freq_components = []
-        start = 0
-        for size_i in split_sizes:
-            end = start + size_i
-
-            # S_i: [size_i, ]
-            S_i = S[start:end]
-            # U_i: [N, size_i]
-            U_i = U[:, start:end]
-            # V_i: [size_i, F]
-            V_i = Vh[start:end, :]
-
-            # reconstruct corresponding matrix for the band = sum_{k in [start, end]}(S_k * U_{:,k} outer Vh_{k,:})
-            # U_i @ diag(S_i) @ V_i
-            diag_S_i = torch.diag(S_i)              # (size_i, size_i)
-            partial_rep = U_i @ diag_S_i @ V_i      # (N, F)
-            freq_components.append(partial_rep)
-
-            start = end
-
-        return freq_components  # List[M], with each element shape (N, F)
+        """Original band reconstruction with the verified stable projector backward."""
+        return stable_bands(rep, self.M, self.svd_gap_rtol, self.numerical_stats)
 
     def frequency_decompose_svd_separate(self, rep):
         """Decompose each channel independently and concatenate matching bands."""
@@ -560,6 +508,9 @@ class SAFIB(SAFIBBackbone):
             mask_rate=self.sbm_mask_rate,
         )
         self._last_sbm_loss = None
+        for module in self.modules():
+            if isinstance(module, (GCN, TaskAwareFrequencyFusion)):
+                module.register_forward_hook(check_finite_output)
 
     def _zero_loss(self):
         return self.item_id_embedding.weight.new_tensor(0.0)

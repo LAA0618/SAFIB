@@ -1,0 +1,12 @@
+{
+  "torch": "2.9.0+cu130",
+  "torchvision": "0.24.0+cu130",
+  "torch-geometric": "2.6.1",
+  "numpy": "1.26.4",
+  "scipy": "1.13.1",
+  "pandas": "2.2.3",
+  "PyYAML": "6.0.3",
+  "lmdb": "1.4.1",
+  "pillow": "11.0.0",
+  "tqdm": "4.70.0"
+}

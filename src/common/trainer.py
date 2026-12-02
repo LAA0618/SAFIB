@@ -1,4 +1,6 @@
 import os
+import json
+import math
 import itertools
 import torch
 import torch.optim as optim
@@ -178,7 +180,13 @@ class Trainer(AbstractTrainer):
                 loss.backward()
 
             if self.clip_grad_norm:
-                clip_grad_norm_(self.model.parameters(), **self.clip_grad_norm)
+                norm = float(clip_grad_norm_(self.model.parameters(), **self.clip_grad_norm))
+                if not math.isfinite(norm):
+                    raise FloatingPointError('Nonfinite gradient norm before optimizer step.')
+                stats = self.model.FeqDecomposeOperator.numerical_stats
+                stats.gradient_steps += 1
+                stats.clipped_steps += int(norm > self.clip_grad_norm['max_norm'])
+                stats.maximum_gradient_norm = max(stats.maximum_gradient_norm, norm)
             self.optimizer.step()
             loss_batches.append(loss.detach())
             # for test
@@ -196,14 +204,18 @@ class Trainer(AbstractTrainer):
             float: valid score
             dict: valid result
         """
+        if any(not bool(torch.isfinite(parameter).all()) for parameter in self.model.parameters()):
+            raise FloatingPointError('Nonfinite model parameter before evaluation.')
         valid_result = self.evaluate(valid_data)
+        if not all(math.isfinite(float(value)) for value in valid_result.values()):
+            raise FloatingPointError('Nonfinite evaluation metric.')
         valid_score = valid_result[self.valid_metric] if self.valid_metric else valid_result['NDCG@20']
         return valid_score, valid_result
 
     def _check_nan(self, loss):
-        if torch.isnan(loss):
-            #raise ValueError('Training loss is nan')
-            return True
+        if not bool(torch.isfinite(loss).all()):
+            raise FloatingPointError('Nonfinite training loss; training is aborted.')
+        return False
 
     def _generate_train_loss_output(self, epoch_idx, s_time, e_time, losses):
         train_loss_output = 'epoch %d training [time: %.2fs, ' % (epoch_idx, e_time - s_time)
@@ -272,6 +284,7 @@ class Trainer(AbstractTrainer):
                         self.logger.info(update_output)
                     self.best_valid_result = valid_result
                     self.best_test_upon_valid = test_result
+                    self.best_epoch = epoch_idx + 1
 
                 if stop_flag:
                     stop_output = '+++++Finished training, best eval result in epoch %d' % \
@@ -279,6 +292,10 @@ class Trainer(AbstractTrainer):
                     if verbose:
                         self.logger.info(stop_output)
                     break
+        diagnostics = self.model.FeqDecomposeOperator.numerical_stats.report()
+        diagnostics['best_epoch'] = getattr(self, 'best_epoch', None)
+        with open(self.config['numerical_diagnostics_file'], 'w', encoding='utf-8') as stream:
+            json.dump(diagnostics, stream, indent=2, allow_nan=False)
         return self.best_valid_score, self.best_valid_result, self.best_test_upon_valid
 
 
@@ -295,6 +312,8 @@ class Trainer(AbstractTrainer):
         for batch_idx, batched_data in enumerate(eval_data):
             # predict: interaction without item ids
             scores = self.model.full_sort_predict(batched_data)
+            if not bool(torch.isfinite(scores).all()):
+                raise FloatingPointError('Nonfinite recommendation score.')
             masked_items = batched_data[1]
             # mask out pos items
             scores[masked_items[0], masked_items[1]] = -1e10
