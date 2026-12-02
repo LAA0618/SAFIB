@@ -10,13 +10,13 @@ SAFIB uses a stabilized SVD backward pass for spectral band reconstruction, clip
 
 ## Environment
 
-Use Python 3.10. For GPU training, install the PyTorch and torchvision builds that match your CUDA setup before installing the remaining dependencies. The verified versions are listed in `environment.json`.
+Use Python 3.10. For GPU training, install the PyTorch and torchvision builds that match your CUDA setup before installing the remaining dependencies. Training has been tested with PyTorch 2.9.0 and torchvision 0.24.0 using CUDA 13.0 builds.
 
     python -m pip install -r requirements.txt
 
 ## Dataset
 
-Download Baby/Sports/Clothing data in the MMRec format and place each dataset under `data/[dataset]/`. Each dataset directory should contain its tab-separated interaction file (for example, `baby.inter`) and the feature files `image_feat.npy` and `text_feat.npy`. The interaction file must contain the existing train, validation, and test labels in the `x_label` column. Reference input checksums are listed in `data_manifest.json`. Regenerated mask files can have different checksums if NumPy serializes the same item IDs with a different integer dtype.
+Download Baby/Sports/Clothing data in the MMRec format and place each dataset under `data/[dataset]/`. Each dataset directory should contain its tab-separated interaction file (for example, `baby.inter`) and the feature files `image_feat.npy` and `text_feat.npy`. The interaction file must contain the existing train, validation, and test labels in the `x_label` column.
 
 ## Missing Modality Setting
 
@@ -41,14 +41,6 @@ The original entry point is also available:
 
     cd src
     python main.py --model SAFIB --dataset baby --gpu_id 0
-
-## Stability Tests
-
-From the repository root:
-
-    python -m unittest discover -s tests -p "test_*.py"
-
-The tests cover gradient correctness, repeated and zero singular values, non-finite values, and a short CPU training run on synthetic data.
 
 ## Configuration
 
@@ -77,7 +69,6 @@ Run `python run.py --help` to list runtime options.
     |   |-- models/
     |   |-- utils/
     |   `-- main.py
-    |-- tests/
     |-- run.py
     |-- README.md
     `-- requirements.txt

@@ -146,7 +146,5 @@ dmypy.json
 # Pyre type checker
 .pyre/
 
-# Standalone training and test outputs
+# Standalone training outputs
 runs/
-tests/_fixtures/
-tests/_runs/
