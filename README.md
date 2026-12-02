@@ -8,10 +8,6 @@ SAFIB is a multimodal recommendation framework designed for missing modality sce
 
 SAFIB uses a stabilized SVD backward pass for spectral band reconstruction, clips the total gradient norm to 5, and stops with a diagnostic if it encounters non-finite values. The SVD forward pass, coupled IB regularizer, cross-modality alignment, and spectral band masking are preserved.
 
-## Framework
-
-![SAFIB framework](figures/SAFIB_framework.png)
-
 ## Environment
 
 Use Python 3.10. For GPU training, install the PyTorch and torchvision builds that match your CUDA setup before installing the remaining dependencies. The verified versions are listed in `environment.json`.
@@ -81,9 +77,21 @@ Run `python run.py --help` to list runtime options.
     |   |-- models/
     |   |-- utils/
     |   `-- main.py
-    |-- figures/
-    |   `-- SAFIB_framework.png
     |-- tests/
     |-- run.py
     |-- README.md
     `-- requirements.txt
+
+## Citation
+
+If you use SAFIB in your research, please cite our AAAI-27 paper.
+
+```bibtex
+@inproceedings{zhang2027safib,
+  title = {{SAFIB}: Spectral Adaptive Fusion with Information Bottleneck for Incomplete Multimodal Recommendation},
+  author = {Zhang, Lei and Zhu, Sangqi and Zhang, Jianxin and Ge, Yuanyuan and
+            Yang, Haipeng and Sun, Fubo and Zhao, Hongke and Wu, Likang},
+  booktitle = {Proceedings of the {AAAI} Conference on Artificial Intelligence},
+  year = {2027}
+}
+```
